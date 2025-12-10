@@ -1,0 +1,276 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ghost towns of Bay County 👻</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+<style>
+  :root{ --bg:#ffffff; --text:#1a1a1a; --muted:#6b7280; }
+  @media (prefers-color-scheme: dark){ :root{ --bg:#0b0f19; --text:#e5e7eb; --muted:#9ca3af; } }
+  html,body{height:100%}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;background:var(--bg);color:var(--text)}
+
+  header.nh-header{position:sticky;top:0;z-index:1000;padding:14px 18px;background:var(--bg);border-bottom:1px solid rgba(0,0,0,.06);}
+  header.nh-header h1{margin:0;font-size:1.6rem}
+  header.nh-header .nh-subhead{color:var(--muted);font-size:.95rem;margin-top:4px}
+
+  #map{height:calc(100% - 72px)}
+
+  .leaflet-popup-content-wrapper{border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);} 
+  .leaflet-popup-content{margin:8px 12px;}
+  .popup-title{font-weight:700;margin:0 0 6px}
+  .popup-meta{color:var(--muted);font-size:.9rem;margin-bottom:8px}
+  .popup-section h4{margin:8px 0 6px;font-size:.98rem}
+  .popup-links .link-row{ display:flex; align-items:center; gap:8px; margin:4px 0; flex-wrap:wrap; }
+  .link-label{ font-weight:600; color:var(--text); }
+  .popup-links a{ color: var(--text); text-decoration: underline; }
+  .popup-badge{ display:inline-block; padding:2px 6px; border-radius:6px; border:1px solid rgba(0,0,0,.08); background:rgba(255,255,255,.7); }
+
+  /* Emoji + town label next to marker (shown only at high zoom) */
+  .marker-label{ display:inline-flex; align-items:center; gap:6px; background:rgba(255,255,255,.9); color:var(--text); padding:2px 8px; border-radius:12px; border:1px solid rgba(0,0,0,.12); box-shadow:0 2px 6px rgba(0,0,0,.15); font-size:14px; }
+  .marker-label .emoji{ font-size:18px; }
+</style>
+</head>
+<body>
+<header class="nh-header">
+  <h1>Ghost towns of Bay County 👻</h1>
+  <div class="nh-subhead">📰 Covered by News Herald · 🏚️ Not yet covered</div>
+</header>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+  const map = L.map('map');
+
+  const voyager = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO', subdomains: 'abcd', maxZoom: 20
+  }).addTo(map);
+  const positron = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO', subdomains: 'abcd', maxZoom: 20
+  });
+  const baseLayers = { 'CARTO Voyager (colorful)': voyager, 'CARTO Positron (quiet)': positron };
+
+  const coveredCluster = L.markerClusterGroup({
+    showCoverageOnHover: false,
+    maxClusterRadius: 40
+  }).addTo(map);
+  const notCoveredCluster = L.markerClusterGroup({
+    showCoverageOnHover: false,
+    maxClusterRadius: 40
+  }).addTo(map);
+
+  const coveredLabels = L.layerGroup().addTo(map);  // town name labels (shown at higher zoom)
+  const notCoveredLabels = L.layerGroup().addTo(map);
+
+  const overlays = {
+    'Covered by News Herald': coveredCluster,
+    'Not yet covered': notCoveredCluster
+  };
+  L.control.layers(baseLayers, overlays, { collapsed: false }).addTo(map);
+
+  function shortenUrl(u){
+    try{
+      const p = new URL(u);
+      const segments = p.pathname.split('/').filter(Boolean);
+      let last = segments.length ? segments[segments.length - 1] : '';
+      last = last.replace(/\d+$/,'');
+      return p.hostname + (segments.length ? '/…/' : '') + last;
+    }catch(e){ return u; }
+  }
+
+  function renderCoverage(items){
+    const container = document.createElement('div');
+    container.className = 'popup-links';
+    const typeMap = { article: 'Article', gallery: 'Photo gallery', video: 'Video' };
+    const emojiMap = { article: '📰', gallery: '🖼️', video: '🎥' };
+    items.forEach(it => {
+      const row = document.createElement('div'); row.className = 'link-row';
+      const label = document.createElement('span'); label.className = 'link-label';
+      const type = (it.type && typeMap[it.type]) ? it.type : 'article';
+      label.textContent = typeMap[type] + ':';
+      row.appendChild(label);
+      if(it.url){
+        const a = document.createElement('a');
+        a.href = it.url; a.target = '_blank'; a.rel = 'noopener';
+        a.textContent = shortenUrl(it.url) + ' ' + emojiMap[type];
+        row.appendChild(a);
+      } else if (it.text){
+        const span = document.createElement('span'); span.className = 'popup-badge';
+        span.textContent = it.text;
+        row.appendChild(span);
+      }
+      container.appendChild(row);
+    });
+    return container.outerHTML;
+  }
+
+  function renderSources(items){
+    const container = document.createElement('div');
+    container.className = 'popup-links';
+    items.forEach(it => {
+      const row = document.createElement('div'); row.className = 'link-row';
+      if(typeof it === 'string'){
+        const a = document.createElement('a'); a.href = it; a.target = '_blank'; a.rel = 'noopener';
+        a.textContent = shortenUrl(it) + ' 🔗'; row.appendChild(a);
+      } else if(it.url){
+        const a = document.createElement('a'); a.href = it.url; a.target = '_blank'; a.rel = 'noopener';
+        a.textContent = shortenUrl(it.url) + ' 🔗'; row.appendChild(a);
+      } else if(it.text){
+        const span = document.createElement('span'); span.className = 'popup-badge';
+        span.textContent = it.text + ' 📚'; row.appendChild(span);
+      }
+      container.appendChild(row);
+    });
+    return container.outerHTML;
+  }
+
+  function makePopup(opts){
+    const { title, state, founded, peak, abandoned, reason, sources = [], coverage = [] } = opts;
+    const sectionLabel = state === 'covered' ? 'News Herald coverage' : 'Sources & references';
+    const linksHtml = state === 'covered' ? renderCoverage(coverage) : renderSources(sources);
+    return `
+      <div class="popup-title">${title}</div>
+      <div class="popup-meta">
+        ${founded ? `<strong>Founded:</strong> ${founded} &nbsp;` : ''}
+        ${peak ? `<strong>Peak pop:</strong> ${peak} &nbsp;` : ''}
+        ${abandoned ? `<strong>Abandoned:</strong> ${abandoned}` : ''}
+        ${reason ? `<br><strong>Reason:</strong> ${reason}` : ''}
+      </div>
+      <div class="popup-section">
+        <h4>${sectionLabel}</h4>
+        ${linksHtml}
+      </div>
+    `;
+  }
+
+  function addTown(lat, lng, opts){
+    // Base emoji marker (clustered)
+    const emoji = opts.state === 'covered' ? '📰' : '🏚️';
+    const marker = L.marker([lat, lng], {
+      title: opts.title,
+      icon: L.divIcon({ className: 'emoji-label', html: `<span style="font-size:22px">${emoji}</span>`, iconSize: [24,24], iconAnchor: [12,24] })
+    }).bindPopup(makePopup(opts));
+
+    (opts.state === 'covered' ? coveredCluster : notCoveredCluster).addLayer(marker);
+
+    // Optional name label (shown only at zoom >= 13)
+    const html = `<span class="marker-label"><span class="emoji">${emoji}</span>${opts.title}</span>`;
+    const label = L.marker([lat, lng], {
+      icon: L.divIcon({ className: 'town-name-label', html, iconSize: [10,10], iconAnchor: [12,24] }),
+      interactive: false
+    });
+    (opts.state === 'covered' ? coveredLabels : notCoveredLabels).addLayer(label);
+  }
+
+  // Toggle name labels by zoom level
+  const LABEL_ZOOM = 13;
+  function updateLabelVisibility(){
+    const show = map.getZoom() >= LABEL_ZOOM;
+    if(show){
+      map.addLayer(coveredLabels);
+      map.addLayer(notCoveredLabels);
+    } else {
+      map.removeLayer(coveredLabels);
+      map.removeLayer(notCoveredLabels);
+    }
+  }
+  map.on('zoomend', updateLabelVisibility);
+
+  // ---- Data: Covered by News Herald ----
+  const covered = [
+    { title:'Wetappo', lat:30.056463, lng:-85.428054, state:'covered', founded:'1870s', peak:'67', abandoned:'1950–1975', reason:'Likely economic', coverage:[
+      { type:'article', url:'https://www.newsherald.com/story/news/local/2025/05/06/panama-city-florida-history-mysterycould-buy-wine-for-1-a-gallon-now-wetappos-mostly-empty-beer-cans/83373994007/' },
+      { type:'gallery', url:'https://www.newsherald.com/picture-gallery/news/local/2025/05/06/bay-county-ghost-towns-the-lost-settlement-of-wetappo/83462762007/' },
+      { type:'video',   url:'https://www.newsherald.com/videos/news/2025/05/06/wetappo-a-bay-county-ghost-town-comes-to-light/83473991007/' }
+    ]},
+    { title:'Cromanton', lat:30.117639, lng:-85.636491, state:'covered', founded:'1888', peak:'202', abandoned:'1941', reason:'Government, forced relocation', coverage:[
+      { type:'article', url:'https://www.newsherald.com/story/news/local/2025/03/12/cromanton-and-farmdale-florida-two-little-known-bay-county-ghost-towns/76743216007/' },
+      { type:'gallery', url:'https://www.newsherald.com/picture-gallery/news/local/2025/03/11/bay-county-ghost-town-of-cromanton-in-maps/76803162007/' }
+    ]},
+    { title:'Farmdale', lat:30.010317, lng:-85.473097, state:'covered', founded:'1880s', peak:'194–196', abandoned:'1941', reason:'Government, forced relocation', coverage:[
+      { type:'article', url:'https://www.newsherald.com/story/news/local/2025/03/12/cromanton-and-farmdale-florida-two-little-known-bay-county-ghost-towns/76743216007/' },
+      { type:'gallery', url:'https://www.newsherald.com/picture-gallery/news/local/2025/03/11/photos-from-the-ghost-town-of-farmdale-florida/76807050007/' }
+    ]},
+    { title:'Econfina', lat:30.411689, lng:-85.539241, state:'covered', founded:'1820s', peak:'421 (includes neighboring communities)', abandoned:'1930–1940', reason:'Economic decline', coverage:[
+      { type:'article', url:'https://www.newsherald.com/story/news/local/2025/07/02/econfina-hosts-more-than-kayakers-there-are-some-abandoned-towns/83823164007/' },
+      { type:'gallery', url:'https://www.newsherald.com/picture-gallery/news/local/2025/07/01/abandoned-town-of-econfina-florida-pictured-in-historic-photos/84422574007/' },
+      { type:'gallery', url:'https://www.newsherald.com/picture-gallery/news/local/2025/07/01/abandoned-towns-of-econfina-creek-pictured-today/84421838007/' }
+    ]},
+    { title:'Bennett', lat:30.39816, lng:-85.54594, state:'covered', founded:'1850s', peak:'Unknown', abandoned:'1940s', reason:'Likely economic decline', coverage:[
+      { type:'article', url:'https://www.newsherald.com/story/news/local/2025/07/02/econfina-hosts-more-than-kayakers-there-are-some-abandoned-towns/83823164007/' },
+      { type:'gallery', url:'https://www.newsherald.com/picture-gallery/news/local/2025/07/01/abandoned-towns-of-econfina-creek-pictured-today/84421838007/' }
+    ]},
+    { title:'Mount Pleasant', lat:30.43537, lng:-85.53483, state:'covered', founded:'Early 1900s', peak:'Unknown', abandoned:'1940s', reason:'Unknown', coverage:[
+      { type:'article', url:'https://www.newsherald.com/story/news/local/2025/07/02/econfina-hosts-more-than-kayakers-there-are-some-abandoned-towns/83823164007/' },
+      { type:'gallery', url:'https://www.newsherald.com/picture-gallery/news/local/2025/07/01/abandoned-towns-of-econfina-creek-pictured-today/84421838007/' }
+    ]},
+    { title:'Redfish Point', lat:30.135976, lng:-85.670273, state:'covered', founded:'1866', peak:'Over 300', abandoned:'1941', reason:'Government, forced relocation', coverage:[
+      { type:'article', url:'(publishes Dec. 12, 2025)' }
+    ]},
+    { title:'Fort McCloy', lat:30.255601, lng:-85.609252, state:'covered', founded:'1911', peak:'Very small', abandoned:'1917', reason:'Failed development', coverage:[
+      { type:'video', url:'https://www.newsherald.com/videos/news/2025/03/17/watch-the-hunt-for-fort-mccloy-an-abandoned-settlement-in-bay-county/82420926007/' }
+    ]}
+  ];
+
+  const notCovered = [
+    { title:'Vicksburg', lat:30.325723, lng:-85.665119, state:'not', founded:'1900', peak:'~75 men + families', abandoned:'1930', reason:'Decline of turpentine industry', sources:[
+      'https://www.wjhg.com/content/news/Bay-County-ghost-town-used-to-thrive--437084253.html',
+      { text:'Ghost towns, Mysteries, & Tombstone Tales — Marlene Womack' }
+    ]},
+    { title:'Allanton', lat:30.031048, lng:-85.458033, state:'not', founded:'1902', peak:'At least three families', abandoned:'1933', reason:'Never grew very large; residents left', sources:[
+      { text:'The Bay Country of Northwest Florida — Marlene Womack' }
+    ]},
+    { title:'Auburn', lat:30.053048, lng:-85.521487, state:'not', founded:'1900', peak:'Part of Raffield homestead', abandoned:'1941', reason:'Government, forced relocation', sources:[
+      { text:'The Bay Country of Northwest Florida — Marlene Womack' }
+    ]},
+    { title:'Bay Harbor', lat:30.145834, lng:-85.621183, state:'not', founded:'1911', peak:'Company town', abandoned:'1953', reason:'Paper mill expanded and absorbed the town', sources:[
+      { text:'The Bay Country of Northwest Florida — Marlene Womack' },
+      'https://www.ghosttowns.com/states/fl/bayharbor.html'
+    ]},
+    { title:'Bayhead', lat:30.321701, lng:-85.567853, state:'not', founded:'1821', peak:'Trading post', abandoned:'1937 (post office closed); diminished after 1961 dam', reason:'Great Depression; economic shifts', sources:[
+      { text:'The Bay Country of Northwest Florida — Marlene Womack' }
+    ]},
+    { title:'Beacon Beach', lat:30.09696, lng:-85.650405, state:'not', founded:'Early 1900s', peak:'Unknown', abandoned:'1941', reason:'Government, forced relocation', sources:[
+      { text:'The Bay Country of Northwest Florida — Marlene Womack' }
+    ]},
+    { title:'Bellisle', lat:30.033954, lng:-85.49985, state:'not', founded:'1910', peak:'Unknown', abandoned:'1921', reason:'Decline of turpentine industry', sources:[
+      { text:'The Bay Country of Northwest Florida — Marlene Womack' }
+    ]},
+    { title:'Betts', lat:30.53788, lng:-85.389062, state:'not', founded:'1912', peak:'~500 workers + families', abandoned:'1923', reason:'Decline of turpentine industry', sources:[
+      { text:'The Bay Country of Northwest Florida — Marlene Womack' }
+    ]},
+    { title:'Gainer', lat:30.320265, lng:-85.456079, state:'not', founded:'1915', peak:'Likely small', abandoned:'1938', reason:'Shifting industry; declining population', sources:[
+      { text:'The Bay Country of Northwest Florida — Marlene Womack' }
+    ]},
+    { title:'Gay', lat:30.250427, lng:-85.628744, state:'not', founded:'1884', peak:'Several families', abandoned:'1926', reason:'Outcompeted by Lynn Haven; golf course built atop', sources:[
+      { text:'The Bay Country of Northwest Florida — Marlene Womack' }
+    ]},
+    { title:'Pine Log', lat:30.403266, lng:-85.881517, state:'not', founded:'1833 (settled)', peak:'Several hundred, scattered', abandoned:'1927', reason:'Forestry cleared (clear-cut); few remained', sources:[
+      { text:'The Bay Country of Northwest Florida — Marlene Womack' }
+    ]},
+    { title:'Porter', lat:30.403592, lng:-85.534343, state:'not', founded:'1830s', peak:'~200', abandoned:'1888', reason:'Population decline', sources:[
+      { text:'The Bay Country of Northwest Florida — Marlene Womack' }
+    ]},
+    { title:'San Blas', lat:30.091299, lng:-85.606032, state:'not', founded:'1880s', peak:'Handful of families', abandoned:'1941', reason:'Government, forced relocation', sources:[
+      { text:'The Bay Country of Northwest Florida — Marlene Womack' }
+    ]},
+    { title:'Seminole Hills', lat:30.340978, lng:-85.883204, state:'not', founded:'1905', peak:'Plantation with many families', abandoned:'1930', reason:'Corporate liquidation; Great Depression', sources:[
+      { text:'The Bay Country of Northwest Florida — Marlene Womack' }
+    ]}
+  ];
+
+  // Add towns
+  [...covered, ...notCovered].forEach(t => addTown(t.lat, t.lng, t));
+
+  // Fit & initialize label visibility
+  const all = L.featureGroup([coveredCluster, notCoveredCluster]);
+  map.fitBounds(all.getBounds(), { padding: [20, 20] });
+  updateLabelVisibility();
+</script>
+</body>
+</html>
